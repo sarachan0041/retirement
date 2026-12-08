@@ -303,6 +303,19 @@ html[data-tall],html[data-tall] body{height:var(--app-h)}
 html[data-tall] body{position:relative}
 html[data-tall] nav.tabs,html[data-tall] .fab,html[data-tall] body::after,html[data-tall] .scrim,html[data-tall] .toast{position:absolute}
 html[data-tall] .scrim{inset:auto 0 0 0;height:var(--app-h)}
+/* swipe rows (alerts, transactions): drag left to reveal actions, like iOS */
+.sw{position:relative;overflow:hidden;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.sw-c{position:relative;z-index:1;will-change:transform;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.sw.drag .sw-c{transition:none}
+.sw-act{position:absolute;top:0;bottom:0;right:0;display:flex;opacity:0;transition:opacity .15s}
+.sw.drag .sw-act,.sw.open .sw-act{opacity:1}
+.sw-b{border:0;color:#fff;font:600 14px/1 inherit;font-family:inherit;padding:0 16px;min-width:76px;cursor:pointer}
+.sw-b.edit{background:var(--accent)} .sw-b.del,.sw-b.clr{background:var(--bad)} .sw-b.clr{background:#6B7280}
+.alsw{border-radius:12px} .alsw .sw-act{border-radius:0 12px 12px 0;overflow:hidden}
+.alsw.gone{transition:max-height .25s ease,opacity .2s,margin .25s;max-height:0!important;opacity:0;margin-top:-8px}
+.alert.tap{cursor:pointer}
+.list>.sw:first-child>.li{border-top:0}
+.toast button{margin-left:12px;background:none;border:0;color:var(--mark);font:inherit;font-weight:700;cursor:pointer;padding:0}
 .iconbtn[data-sync]{position:relative}
 .iconbtn[data-sync="off"]::after,.iconbtn[data-sync="error"]::after,.iconbtn[data-sync="offline"]::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--mark);box-shadow:0 0 0 2px var(--band-top)}
 </style>
@@ -646,7 +659,7 @@ async function boot(){
 function mergeDefaults(d){
   d.cycle=d.cycle||clone(DEFAULT_CFG.cycle); d.accounts=d.accounts||{}; d.cats=d.cats||{}; d.incomeCats=d.incomeCats||clone(DEFAULT_CFG.incomeCats);
   d.goals=d.goals||{}; d.bills=d.bills||{}; d.sweeps=d.sweeps||{}; d.startDate=d.startDate||DEFAULT_CFG.startDate;
-  d.rules=d.rules||{}; if(d.expectedIncome==null) d.expectedIncome=0; if(d.savingsRateTarget==null) d.savingsRateTarget=20; return d;
+  d.rules=d.rules||{}; d.alertLog=d.alertLog||{}; if(d.expectedIncome==null) d.expectedIncome=0; if(d.savingsRateTarget==null) d.savingsRateTarget=20; return d;
 }
 function softRender(){ // avoid clobbering an open sheet or active input
   const ae=document.activeElement; if(ae&&ae.closest&&ae.closest("#app")&&(ae.tagName==="INPUT"||ae.tagName==="SELECT"||ae.tagName==="TEXTAREA")) return;
@@ -699,17 +712,21 @@ function viewHome(){
   <div class="row between xs muted" style="margin-top:6px"><span>${RM(st.spend)} of ${RM(budgetTotal)}</span>${tm.current?`<span>Forecast ${RM(F.total)}</span>`:""}</div>
   <div class="tri"><div><span class="xs muted">Spent</span><b>${RM(st.spend,{k:1,dp:0})}</b></div><div><span class="xs muted">Income</span><b>${RM(st.income,{k:1,dp:0})}</b></div><div><span class="xs muted">Saved</span><b>${RM(st.save,{k:1,dp:0})}</b></div></div>
   </section>`;
-  // alerts
-  const al=[];
-  if(tm.current&&budgetTotal&&F.total>budgetTotal) al.push(["bad","!",`At this pace you'll spend <b>${RM(F.total)}</b> by ${fd(tm.c.end)}, <b>${RM(F.total-budgetTotal)}</b> over budget.`]);
-  for(const c of sc){ const sp=st.spent[c.id]||0, lim=L[c.id].limit; if(sp<=0) continue;
-    if(lim<=0) al.push(["warn","!",`<b>${esc(c.name)}</b> has ${RM(sp)} spent and no budget set.`]);
-    else if(sp>=lim) al.push(["bad","!",`<b>${esc(c.name)}</b> is over budget: ${RM(sp)} of ${RM(lim)}.`]);
-    else if(sp>=lim*0.8) al.push(["warn","!",`<b>${esc(c.name)}</b> is at ${Math.round(sp/lim*100)}% of its ${RM(lim)} budget.`]); }
-  if(tm.current) for(const b of billList()){ if(b.off) continue; const d=billDateIn(b,tm.c); if(d&&!st.billsPaid[b.id]){ const dd=dBetween(today(),d); if(dd>=0&&dd<=3) al.push(["acc","◷",`<b>${esc(b.name)}</b> (${RM(+b.amt||0)}) is due ${dd===0?"today":dd===1?"tomorrow":"in "+dd+" days"}.`]); else if(dd<0) al.push(["warn","◷",`<b>${esc(b.name)}</b> was due ${fd(d)} and isn't logged yet.`]); } }
-  if(window.RTStore&&!RTStore.info().connected) al.push(["mark","!",`<b>Sync is off.</b> Your data is only on this device. <button class="link" data-a="syncset">Set up sync</button>`]);
-  const rev=txns().filter(t=>t.rev).length; if(rev) al.push(["mark","?",`<b>${rev} transaction${rev>1?"s":""}</b> from your last import need a category check. <button class="link" data-a="review">Review</button>`]);
-  if(al.length) h+=`<section class="stack" style="gap:8px">${al.slice(0,6).map(a=>`<div class="alert ${a[0]}"><span class="sym">${a[1]}</span><div>${a[2]}</div></div>`).join("")}</section>`;
+  // alerts: each has a key (so a swipe can clear it for this cycle) and a ref (what it's about, for the details view)
+  const al=[], cs=tm.c.start, ce=tm.c.end, A=(cls,sym,html,key,ref)=>al.push({cls,sym,html,key,ref});
+  if(tm.current&&budgetTotal&&F.total>budgetTotal) A("bad","!",`At this pace you'll spend <b>${RM(F.total)}</b> by ${fd(ce)}, <b>${RM(F.total-budgetTotal)}</b> over budget.`,"pace:"+cs,{k:"pace",s:cs,e:ce});
+  for(const c of sc){ const sp=st.spent[c.id]||0, lim=L[c.id].limit; if(sp<=0) continue; const ref={k:"cat",cat:c.id,s:cs,e:ce};
+    if(lim<=0) A("warn","!",`<b>${esc(c.name)}</b> has ${RM(sp)} spent and no budget set.`,"nobud:"+c.id+":"+cs,ref);
+    else if(sp>=lim) A("bad","!",`<b>${esc(c.name)}</b> is over budget: ${RM(sp)} of ${RM(lim)}.`,"over:"+c.id+":"+cs,ref);
+    else if(sp>=lim*0.8) A("warn","!",`<b>${esc(c.name)}</b> is at ${Math.round(sp/lim*100)}% of its ${RM(lim)} budget.`,"near:"+c.id+":"+cs,ref); }
+  if(tm.current) for(const b of billList()){ if(b.off) continue; const d=billDateIn(b,tm.c); if(d&&!st.billsPaid[b.id]){ const dd=dBetween(today(),d), ref={k:"bill",bill:b.id,s:cs,e:ce}; if(dd>=0&&dd<=3) A("acc","◷",`<b>${esc(b.name)}</b> (${RM(+b.amt||0)}) is due ${dd===0?"today":dd===1?"tomorrow":"in "+dd+" days"}.`,"due:"+b.id+":"+d,ref); else if(dd<0) A("warn","◷",`<b>${esc(b.name)}</b> was due ${fd(d)} and isn't logged yet.`,"late:"+b.id+":"+d,ref); } }
+  if(window.RTStore&&!RTStore.info().connected) A("mark","!",`<b>Sync is off.</b> Your data is only on this device. <button class="link" data-a="syncset">Set up sync</button>`,"sync:"+today(),{k:"sync"});
+  const rev=txns().filter(t=>t.rev).length; if(rev) A("mark","?",`<b>${rev} transaction${rev>1?"s":""}</b> from your last import need a category check. <button class="link" data-a="review">Review</button>`,"review:"+rev,{k:"review"});
+  const LOG=alertLog(), shown=al.filter(x=>!LOG[x.key]); ALERTS={}; al.forEach(x=>ALERTS[x.key]=x);
+  if(shown.length||Object.keys(LOG).length){
+    h+=`<section class="stack" style="gap:8px">${shown.slice(0,6).map(x=>`<div class="sw alsw" data-sw="alert" data-k="${esc(x.key)}"><div class="sw-act"><button class="sw-b clr" data-a="alclr" data-v="${esc(x.key)}">Clear</button></div><div class="alert ${x.cls} sw-c tap" data-a="alopen" data-v="${esc(x.key)}"><span class="sym">${x.sym}</span><div>${x.html}</div></div></div>`).join("")}
+    <div class="row between xs muted" style="padding:0 4px">${shown.length?`<span>Swipe left to clear</span>`:`<span>No new alerts</span>`}${Object.keys(LOG).length?`<button class="link" data-a="alhist">Earlier alerts (${Object.keys(LOG).length})</button>`:""}</div></section>`;
+  }
   // balances
   h+=`<section class="card"><div class="sec-h"><h2>Balances</h2><button class="link" data-a="accounts">Edit</button></div>`;
   if(!pos.known) h+=`<div class="alert acc" style="margin-bottom:10px"><span class="sym">i</span><div>Starting balances aren't set yet, so these show the net movement since ${fd(CFG.startDate)}. Tap an account to set a balance, or import a statement.</div></div>`;
@@ -752,7 +769,7 @@ function txRow(t){
   const label=t.m||(isTr?"Transfer":catName(t.cat));
   const sub=isTr?`${esc(acctName(t.acct))} → ${esc(acctName(t.to))}${t.cat&&isSave(t.cat)?" · Savings":""}`:`${esc(catName(t.cat))} · ${esc(acctName(t.acct))}`;
   const ini=(label||"?").replace(/[^A-Za-z0-9]/g,"").slice(0,2).toUpperCase()||"·";
-  return `<button class="li" data-a="edit" data-v="${esc(t.id)}"><span class="ico" style="--c:${col}">${esc(ini)}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(label)}${t.rev?` <span class="pill mark">Check</span>`:""}</span><span class="xs muted ell" style="display:block">${sub}${t.fx&&t.fx.cur?` · ${esc(t.fx.cur)} ${esc(t.fx.amt)}`:""}${t.note?` · ${esc(t.note)}`:""}</span></span><span class="amt ${isIn?"pos":""}">${isIn?"+":isTr?"":"−"}${RM(+t.amt||0).replace("RM ","RM ")}</span></button>`;
+  return `<div class="sw" data-sw="tx"><div class="sw-act"><button class="sw-b edit" data-a="edit" data-v="${esc(t.id)}">Edit</button><button class="sw-b del" data-a="swdel" data-v="${esc(t.id)}">Delete</button></div><button class="li sw-c" data-a="edit" data-v="${esc(t.id)}"><span class="ico" style="--c:${col}">${esc(ini)}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(label)}${t.rev?` <span class="pill mark">Check</span>`:""}</span><span class="xs muted ell" style="display:block">${sub}${t.fx&&t.fx.cur?` · ${esc(t.fx.cur)} ${esc(t.fx.amt)}`:""}${t.note?` · ${esc(t.note)}`:""}</span></span><span class="amt ${isIn?"pos":""}">${isIn?"+":isTr?"":"−"}${RM(+t.amt||0).replace("RM ","RM ")}</span></button></div>`;
 }
 
 /* ---------- ACTIVITY ---------- */
@@ -768,7 +785,7 @@ function viewActivity(){
   </section>`;
   let out=0,inn=0; for(const t of list){ if(t.type==="expense"&&!isSave(t.cat)) out+=+t.amt||0; else if(t.type==="refund") out-=+t.amt||0; else if(t.type==="income") inn+=+t.amt||0; }
   h+=`<div class="row between small muted"><span>${list.length} transaction${list.length===1?"":"s"}</span><span>Out ${RM(out)} · In ${RM(inn)}</span></div>`;
-  if(!list.length) return h+`<div class="card"><div class="empty"><b>${all.length?"Nothing matches these filters":"No transactions yet"}</b>${all.length?"Try a different search or filter.":"Tap + to log a transaction, or send Claude your statements and screenshots to import them."}</div></div>`;
+  if(!list.length) return h+`<div class="card"><div class="empty"><b>${all.length?"Nothing matches these filters":"No transactions yet"}</b>${all.length?"Try a different search or filter.":"Tap + to log a transaction, or import a screenshot or statement."}</div></div>`;
   let cur="", buf="", dayTot=0, html="";
   const flush=()=>{ if(cur) html+=`<div class="dayh"><span>${WD[pd(cur).getDay()]}, ${fdy(cur)}</span><span>${dayTot>0?"−"+RM(dayTot):""}</span></div><div class="card" style="padding:2px 14px"><div class="list">${buf}</div></div>`; };
   for(const t of list.slice(0,V.more)){ if(t.d!==cur){ flush(); cur=t.d; buf=""; dayTot=0; } buf+=txRow(t); if(t.type==="expense"&&!isSave(t.cat)) dayTot+=+t.amt||0; }
@@ -1037,7 +1054,9 @@ function openSheet(title, body, onMount){
   onMount&&onMount(root.querySelector(".sheet"));
 }
 function closeSheet(){ if(IMP){ if(IMP.ctl) IMP.ctl.abort(); IMP=null; } $("#sheet-root").innerHTML=""; document.body.style.overflow=""; render(); }
-let toastT; function toast(msg,ms){ clearTimeout(toastT); let el=$("#toast"); if(!el){ el=document.createElement("div"); el.id="toast"; el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el);} el.textContent=msg; el.hidden=false; toastT=setTimeout(()=>{el.hidden=true},ms||2600); }
+let toastT; function toast(msg,ms,act){ clearTimeout(toastT); let el=$("#toast"); if(!el){ el=document.createElement("div"); el.id="toast"; el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el);} el.textContent=msg;
+  if(act){ const b=document.createElement("button"); b.type="button"; b.textContent=act.label; b.onclick=()=>{ el.hidden=true; act.fn(); }; el.appendChild(b); }
+  el.hidden=false; toastT=setTimeout(()=>{el.hidden=true},ms||(act?5000:2600)); }
 function opt(list,sel,blank){ return (blank!=null?`<option value="">${esc(blank)}</option>`:"")+list.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?"selected":""}>${esc(l)}</option>`).join(""); }
 function lastAcct(){ try{ return localStorage.getItem("rr-acct")||"tng"; }catch(e){ return "tng"; } }
 
@@ -1639,6 +1658,73 @@ async function logImport(sources,count){
   try{ const ref=db.doc("meta/imports"); const s=await ref.get(); const d=s.exists?clone(s.data()):{}; d.log=d.log||{}; d.log[uid()]={at:new Date().toISOString(),sources,count,via:"app"}; await ref.set(d); }catch(e){}
 }
 
+/* ---------------- alerts: cleared log, history, details ---------------- */
+let ALERTS={};
+function alertLog(){ const a=CFG.alertLog; return a&&typeof a==="object"?a:{}; }
+function plain(html){ const d=document.createElement("div"); d.innerHTML=html; d.querySelectorAll("button").forEach(b=>b.remove()); return d.textContent.replace(/\s+/g," ").trim(); }
+function clearAlert(key){
+  const x=ALERTS[key]; if(!x) return; CFG.alertLog=Object.assign({},alertLog());
+  CFG.alertLog[key]={at:new Date().toISOString(),text:plain(x.html),cls:x.cls,sym:x.sym,ref:x.ref};
+  const ks=Object.keys(CFG.alertLog).sort((a,b)=>String(CFG.alertLog[a].at).localeCompare(String(CFG.alertLog[b].at)));
+  if(ks.length>150) ks.slice(0,ks.length-150).forEach(k=>delete CFG.alertLog[k]);
+  saveCfg(400);
+}
+function alertTxns(ref){
+  if(!ref) return [];
+  const inR=t=>(!ref.s||t.d>=ref.s)&&(!ref.e||t.d<=ref.e), all=txns().filter(inR);
+  if(ref.k==="cat") return all.filter(t=>t.cat===ref.cat&&(t.type==="expense"||t.type==="refund"));
+  if(ref.k==="pace") return all.filter(t=>t.type==="expense"&&!isSave(t.cat)).sort((a,b)=>(+b.amt||0)-(+a.amt||0)).slice(0,30);
+  if(ref.k==="bill") return txns().filter(t=>t.bill===ref.bill);
+  if(ref.k==="review") return txns().filter(t=>t.rev);
+  return [];
+}
+function alertSheet(x,cleared){
+  const ref=x.ref||{}, list=alertTxns(ref), sum=list.reduce((s,t)=>s+(t.type==="refund"?-(+t.amt||0):(+t.amt||0)),0);
+  const what=ref.k==="cat"?`${esc(catName(ref.cat))} · ${fd(ref.s)} to ${fd(ref.e)}`:ref.k==="pace"?`Biggest spending · ${fd(ref.s)} to ${fd(ref.e)}`:ref.k==="bill"?"Payments for this bill":ref.k==="review"?"Needs a check":"";
+  let h=`<div class="stack" style="gap:12px"><div class="alert ${x.cls}"><span class="sym">${x.sym||"!"}</span><div>${x.html||esc(x.text)}</div></div>`;
+  if(cleared) h+=`<div class="xs muted">Cleared ${esc(new Date(cleared.at).toLocaleString("en-MY",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"}))}. The numbers are from that time.</div>`;
+  if(what) h+=`<div class="row between small"><b>${what}</b>${list.length?`<span class="muted">${list.length} · ${RM(sum)}</span>`:""}</div>`;
+  if(list.length) h+=`<div class="card" style="padding:2px 14px"><div class="list">${list.sort((a,b)=>ref.k==="pace"?0:b.d.localeCompare(a.d)).map(t=>txRow(t).replace('class="li sw-c"','class="li sw-c" data-d="'+t.d+'"')).join("")}</div></div><div class="xs muted">Tap one to open it, or swipe left to edit or delete.</div>`;
+  else if(ref.k==="sync") h+=`<button class="btn mark block" data-a="syncset">Set up sync</button>`;
+  else if(what) h+=`<div class="empty small">No transactions for this any more.</div>`;
+  if(cleared) h+=`<button class="btn ghost block" data-a="alrestore" data-v="${esc(cleared.key)}">Show on Home again</button>`;
+  openSheet(cleared?"Earlier alert":"Alert",h+`</div>`);
+}
+function alertHistory(){
+  const L=alertLog(), ks=Object.keys(L).sort((a,b)=>String(L[b].at).localeCompare(String(L[a].at)));
+  const h=ks.length?`<div class="stack" style="gap:8px">${ks.map(k=>{ const x=L[k]; return `<button class="alert ${esc(x.cls||"acc")} tap" style="width:100%;text-align:left;border:0;font:inherit;color:inherit" data-a="alold" data-v="${esc(k)}"><span class="sym">${esc(x.sym||"!")}</span><div class="grow"><div>${esc(x.text)}</div><div class="xs muted" style="margin-top:3px">Cleared ${esc(new Date(x.at).toLocaleDateString("en-MY",{day:"numeric",month:"short"}))}</div></div></button>`; }).join("")}</div>
+   <button class="btn ghost block" style="margin-top:14px" data-a="alwipe">Delete alert history</button>`:`<div class="empty"><b>No earlier alerts</b>Alerts you swipe away on Home show up here.</div>`;
+  openSheet("Earlier alerts",h);
+}
+
+/* swipe engine: drag a .sw row left to reveal its actions; drag an alert far enough to clear it */
+let SW=null, SWBLOCK=0;
+function swClose(except){ document.querySelectorAll(".sw.open").forEach(r=>{ if(r!==except){ r.classList.remove("open"); r.querySelector(".sw-c").style.transform=""; } }); }
+document.addEventListener("pointerdown",e=>{
+  const r=e.target.closest(".sw"); if(!r||e.target.closest(".sw-act")){ if(!e.target.closest(".sw-act")) swClose(); return; }
+  if(e.pointerType==="mouse"&&e.button!==0) return;
+  swClose(r); const c=r.querySelector(".sw-c"), aw=r.querySelector(".sw-act").offsetWidth;
+  SW={r,c,aw,x:e.clientX,y:e.clientY,base:r.classList.contains("open")?-aw:0,dx:0,on:false,id:e.pointerId};
+},{passive:true});
+document.addEventListener("pointermove",e=>{
+  if(!SW||e.pointerId!==SW.id) return; const dx=e.clientX-SW.x, dy=e.clientY-SW.y;
+  if(!SW.on){ if(Math.abs(dx)<8) return; if(Math.abs(dy)>Math.abs(dx)){ SW=null; return; } SW.on=true; SW.r.classList.add("drag"); try{ SW.r.setPointerCapture(e.pointerId); }catch(_){} }
+  let x=SW.base+dx; const W=SW.r.offsetWidth, isAl=SW.r.dataset.sw==="alert";
+  if(x>0) x=x/4; if(!isAl&&x<-SW.aw) x=-SW.aw+(x+SW.aw)/3; if(isAl&&x<-W) x=-W;
+  SW.dx=x; SW.c.style.transform=`translateX(${x}px)`;
+},{passive:true});
+function swEnd(e){
+  if(!SW||(e&&e.pointerId!==SW.id)) return; const s=SW; SW=null; if(!s.on) return;
+  SWBLOCK=Date.now(); s.r.classList.remove("drag"); const W=s.r.offsetWidth, isAl=s.r.dataset.sw==="alert";
+  if(isAl&&s.dx<-W*0.45){ s.c.style.transform=`translateX(${-W}px)`; dismissRow(s.r); return; }
+  if(s.dx<-s.aw*0.45){ s.r.classList.add("open"); s.c.style.transform=`translateX(${-s.aw}px)`; }
+  else { s.r.classList.remove("open"); s.c.style.transform=""; }
+}
+document.addEventListener("pointerup",swEnd); document.addEventListener("pointercancel",e=>{ if(SW&&SW.on){ swEnd(e); } else SW=null; });
+document.addEventListener("click",e=>{ if(Date.now()-SWBLOCK<350&&e.target.closest(".sw")&&!e.target.closest(".sw-act")){ e.stopPropagation(); e.preventDefault(); } },true);
+function dismissRow(r){ const k=r.dataset.k; r.style.maxHeight=r.offsetHeight+"px"; requestAnimationFrame(()=>r.classList.add("gone")); setTimeout(()=>{ clearAlert(k); render(); toast("Alert cleared",4500,{label:"Undo",fn:()=>{ restoreAlert(k); }}); },260); }
+function restoreAlert(k){ CFG.alertLog=Object.assign({},alertLog()); delete CFG.alertLog[k]; saveCfg(300); render(); }
+
 /* ---------------- sync setup ---------------- */
 function syncSheet(){
   const i=RTStore.info(), owner=/\.github\.io$/.test(location.hostname)?location.hostname.split(".")[0]:"";
@@ -1675,6 +1761,14 @@ document.addEventListener("click",e=>{
     case "threset": if(b.dataset.armed){ CFG.theme=clone(THEME_DEF); applyTheme(); saveCfg(300); render(); toast("Appearance reset"); } else { b.dataset.armed="1"; b.textContent="Tap again to reset"; } break;
     case "import": importSheet(); break;
     case "syncset": syncSheet(); break;
+    case "alclr": { const r=b.closest(".sw"); if(r) dismissRow(r); break; }
+    case "alopen": { const x=ALERTS[v]; if(x) alertSheet(x); break; }
+    case "alhist": alertHistory(); break;
+    case "alold": { const L=alertLog(), x=L[v]; if(x) alertSheet(x,Object.assign({key:v},x)); break; }
+    case "alrestore": restoreAlert(v); closeSheet(); toast("Back on Home"); break;
+    case "alwipe": if(b.dataset.armed){ CFG.alertLog={}; saveCfg(300); closeSheet(); toast("Alert history deleted"); } else { b.dataset.armed="1"; b.textContent="Tap again to delete the history"; } break;
+    case "swdel": { const t=txns().find(x=>x.id===v); if(!t) break; const keep=clone(t); delTxn(t); if($("#scrim")){ const r=b.closest(".sw"); if(r) r.remove(); } render();
+      toast("Transaction deleted",5000,{label:"Undo",fn:()=>{ const m=keep._m||keep.d.slice(0,7), id=keep.id; const body=Object.assign({},keep); delete body.id; delete body._m; (MONTHS[m]=MONTHS[m]||{})[id]=body; writeMonth(m); C={}; render(); toast("Restored"); }}); break; }
     case "fillset": try{ localStorage.setItem("rt-fill",v); }catch(e){} applyTall(); closeSheet(); setTimeout(settingsSheet,50); break;
     case "syncnow": RTStore.syncNow(); break;
     case "syncoff": if(b.dataset.armed){ RTStore.disconnect(); closeSheet(); toast("Sync is off on this device. Your data stays here."); } else { b.dataset.armed="1"; b.textContent="Tap again to stop syncing"; } break;

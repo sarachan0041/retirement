@@ -582,6 +582,19 @@ function watchVisible(){
     }},{threshold:th}).observe(el);
   }catch(e){}
 }
+/* iOS Home Screen app: the layout area can be shorter than the screen. Measure once per orientation (before stretching, so our own change can't switch it back off), then keep it. Settings has a manual Auto/On/Off switch. */
+const TALL={};
+function tallPref(){ try{ return localStorage.getItem("rt-fill")||"auto"; }catch(e){ return "auto"; } }
+function applyTall(){
+  const de=document.documentElement, st=de.style, land=innerWidth>innerHeight, pref=tallPref();
+  const full=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+  const standalone=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
+  const k=land?"l":"p";
+  if(!(k in TALL)&&!de.hasAttribute("data-tall")){ const gap=full-innerHeight; TALL[k]=standalone&&/iPhone|iPad/.test(navigator.userAgent)&&gap>20&&gap<120; }
+  const on=pref==="on"||(pref==="auto"&&TALL[k]);
+  if(on){ st.setProperty("--app-h",full+"px"); de.setAttribute("data-tall",""); }
+  else { de.removeAttribute("data-tall"); st.removeProperty("--app-h"); }
+}
 /* Fit the floating tab bar to the phone: clear the home indicator and rounded screen corners on whichever device opens the page. */
 function fitDevice(){
   try{
@@ -597,10 +610,7 @@ function fitDevice(){
       if(innerHeight<sh*0.55&&!land) gap=Math.min(gap,16); // page shown in a small panel, not edge to edge
     }
     const de=document.documentElement, st=de.style; st.setProperty("--dock-gap",gap+"px"); st.setProperty("--dock-side",side+"px");
-    const standalone=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
-    const full=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
-    if(standalone&&/iPhone|iPad|Macintosh/.test(ua)&&touch&&full-innerHeight>20&&full-innerHeight<120){ st.setProperty("--app-h",full+"px"); de.setAttribute("data-tall",""); }
-    else { de.removeAttribute("data-tall"); st.removeProperty("--app-h"); }
+    applyTall();
   }catch(e){}
 }
 function regSW(){
@@ -1240,6 +1250,7 @@ async function settingsSheet(){
    <section class="card"><div class="eyebrow" style="margin-bottom:8px">Statement imports</div><div class="small" id="imp">${mode==="live"?"Checking…":"Not available in this view."}</div>
      <div class="xs muted" style="margin-top:8px">Import screenshots, PDF statements or copied text from Activity or the + button. Everything is read on this device. Anything uncertain is flagged for you to check, and the app remembers your category choices for next time.</div><button class="btn mark block" style="margin-top:10px" data-a="import">Import now</button></section>
    <div class="xs muted" style="text-align:center">Screen ${screen.width}×${screen.height} · view ${innerWidth}×${innerHeight}${window.visualViewport?" · visible "+Math.round(visualViewport.height):""} · ${navigator.standalone?"home screen":"browser"}${document.documentElement.hasAttribute("data-tall")?" · full-height fix on":""}</div>
+   <div class="field"><span>Fill the whole screen (fixes an empty strip under the tab bar)</span><div class="seg">${[["auto","Auto"],["on","On"],["off","Off"]].map(([v,l])=>`<button type="button" class="${tallPref()===v?"on":""}" data-a="fillset" data-v="${v}">${l}</button>`).join("")}</div></div>
    <button class="btn block row" style="justify-content:space-between;background:var(--band);color:#fff" data-a="theme"><span>Appearance</span><span class="small" style="opacity:.85">Colours &amp; themes →</span></button>
   </div>`;
   openSheet("Settings", body);
@@ -1664,6 +1675,7 @@ document.addEventListener("click",e=>{
     case "threset": if(b.dataset.armed){ CFG.theme=clone(THEME_DEF); applyTheme(); saveCfg(300); render(); toast("Appearance reset"); } else { b.dataset.armed="1"; b.textContent="Tap again to reset"; } break;
     case "import": importSheet(); break;
     case "syncset": syncSheet(); break;
+    case "fillset": try{ localStorage.setItem("rt-fill",v); }catch(e){} applyTall(); closeSheet(); setTimeout(settingsSheet,50); break;
     case "syncnow": RTStore.syncNow(); break;
     case "syncoff": if(b.dataset.armed){ RTStore.disconnect(); closeSheet(); toast("Sync is off on this device. Your data stays here."); } else { b.dataset.armed="1"; b.textContent="Tap again to stop syncing"; } break;
     case "synconn": { const er=$("#sy-err"); b.disabled=true; b.textContent="Connecting…"; er.textContent="";

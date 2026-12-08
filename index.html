@@ -298,6 +298,11 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:4px 0}
 .crow input[type=color]::-moz-color-swatch{border:0;border-radius:7px}
 .crow code{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
 @media (pointer:coarse){:root{--dock-gap:30px;--dock-side:20px}}
+/* Home Screen app on iOS: the page's layout area can come out shorter than the screen (by the status bar), which leaves an empty strip under the tab bar. When that happens the app sizes itself to the full screen and pins the bars to it. */
+html[data-tall],html[data-tall] body{height:var(--app-h)}
+html[data-tall] body{position:relative}
+html[data-tall] nav.tabs,html[data-tall] .fab,html[data-tall] body::after,html[data-tall] .scrim,html[data-tall] .toast{position:absolute}
+html[data-tall] .scrim{inset:auto 0 0 0;height:var(--app-h)}
 .iconbtn[data-sync]{position:relative}
 .iconbtn[data-sync="off"]::after,.iconbtn[data-sync="error"]::after,.iconbtn[data-sync="offline"]::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--mark);box-shadow:0 0 0 2px var(--band-top)}
 </style>
@@ -591,7 +596,11 @@ function fitDevice(){
       else { gap=land?14:22; side=land?24:14; } // Android gesture bar
       if(innerHeight<sh*0.55&&!land) gap=Math.min(gap,16); // page shown in a small panel, not edge to edge
     }
-    const st=document.documentElement.style; st.setProperty("--dock-gap",gap+"px"); st.setProperty("--dock-side",side+"px");
+    const de=document.documentElement, st=de.style; st.setProperty("--dock-gap",gap+"px"); st.setProperty("--dock-side",side+"px");
+    const standalone=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
+    const full=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+    if(standalone&&/iPhone|iPad|Macintosh/.test(ua)&&touch&&full-innerHeight>20&&full-innerHeight<120){ st.setProperty("--app-h",full+"px"); de.setAttribute("data-tall",""); }
+    else { de.removeAttribute("data-tall"); st.removeProperty("--app-h"); }
   }catch(e){}
 }
 function regSW(){
@@ -1230,6 +1239,7 @@ async function settingsSheet(){
      <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost" data-a="backup">Download backup</button><label class="btn ghost" style="position:relative;overflow:hidden">Restore backup<input type="file" id="restore" accept=".json,application/json" style="position:absolute;inset:0;opacity:0"></label></div></section>
    <section class="card"><div class="eyebrow" style="margin-bottom:8px">Statement imports</div><div class="small" id="imp">${mode==="live"?"Checking…":"Not available in this view."}</div>
      <div class="xs muted" style="margin-top:8px">Import screenshots, PDF statements or copied text from Activity or the + button. Everything is read on this device. Anything uncertain is flagged for you to check, and the app remembers your category choices for next time.</div><button class="btn mark block" style="margin-top:10px" data-a="import">Import now</button></section>
+   <div class="xs muted" style="text-align:center">Screen ${screen.width}×${screen.height} · view ${innerWidth}×${innerHeight}${window.visualViewport?" · visible "+Math.round(visualViewport.height):""} · ${navigator.standalone?"home screen":"browser"}${document.documentElement.hasAttribute("data-tall")?" · full-height fix on":""}</div>
    <button class="btn block row" style="justify-content:space-between;background:var(--band);color:#fff" data-a="theme"><span>Appearance</span><span class="small" style="opacity:.85">Colours &amp; themes →</span></button>
   </div>`;
   openSheet("Settings", body);

@@ -1,5 +1,5 @@
-/* Retirement: offline cache. Bump CACHE whenever the app changes. */
-const CACHE="retirement-v1.3.1";
+/* Retirement: offline cache. Bump CACHE whenever the app changes, matching APP_VERSION in index.html. */
+const CACHE="retirement-v1.4.0";
 const SHELL=["./","index.html","js/store.js","js/parse.js","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png"];
 const RUNTIME="retirement-libs";
 self.addEventListener("install",e=>{ e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:"reload"})))).then(()=>self.skipWaiting())); });

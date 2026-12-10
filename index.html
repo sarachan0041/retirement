@@ -331,6 +331,7 @@ button.li.insbtn{padding:11px 0;border-top:1px solid var(--line)} .list>button.l
 .chev{flex:none;color:var(--muted);opacity:.6;margin-left:2px}
 .hbar.insbtn{grid-template-columns:minmax(0,1fr) auto}
 .hbar.insbtn .chev{display:none}
+.ver-pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
 .pill-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:inherit;font-size:13px;font-weight:500;padding:6px 12px;border-radius:999px;cursor:pointer}
 #insarr{display:flex;flex-direction:column;gap:8px}
 .arr-row{display:flex;align-items:center;gap:10px;padding:14px 14px;border-radius:14px;background:var(--surface-2);font-weight:500;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:transform .18s ease,box-shadow .18s}
@@ -658,11 +659,13 @@ function fitDevice(){
     applyTall();
   }catch(e){}
 }
+const APP_VERSION="1.4.0", APP_DATE="10 Dec 2026", APP_NEW="Version number in Settings, with a button to check for updates.";
+let FORCE_RELOAD=false;
 function regSW(){
   if(!("serviceWorker" in navigator)||location.protocol!=="https:") return;
   navigator.serviceWorker.register("sw.js").catch(()=>{});
   let had=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(!had){ had=true; return; } if(!$("#scrim")) location.reload(); else toast("A new version is ready. It loads next time you open the app.",4000); });
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(!had){ had=true; return; } if(FORCE_RELOAD||!$("#scrim")) location.reload(); else toast("A new version is ready. It loads next time you open the app.",4000); });
 }
 async function boot(){
   regSW();
@@ -1095,6 +1098,21 @@ const GRIP=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><
   document.addEventListener("pointerup",end); document.addEventListener("pointercancel",end);
   function flip(el,d){ el.style.transition="none"; el.style.transform=`translateY(${d}px)`; requestAnimationFrame(()=>{ el.style.transition=""; el.style.transform=""; }); }
 })();
+/* ask the server for the newest index.html and compare versions */
+async function checkUpdate(){
+  const btn=$("#chkupd"); if(btn){ btn.disabled=true; btn.textContent="Checking…"; }
+  try{
+    const r=await fetch("index.html?v="+Date.now(),{cache:"no-store"}); const t=await r.text();
+    const m=t.match(/APP_VERSION="([^"]+)"/), nv=m?m[1]:null;
+    if(!nv||nv===APP_VERSION){ if(btn){ btn.disabled=false; btn.textContent="You're on the latest version ✓"; } return; }
+    if(btn) btn.textContent=`Updating to v${nv}…`;
+    FORCE_RELOAD=true; try{ localStorage.setItem("rt-upd-from",APP_VERSION); }catch(e){}
+    const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+    if(reg){ await reg.update(); setTimeout(()=>location.reload(),4000); } else location.reload();
+  }catch(e){ if(btn){ btn.disabled=false; btn.textContent="Couldn't check. Are you online?"; } }
+}
+/* say so once after the app has updated */
+setTimeout(()=>{ try{ const seen=localStorage.getItem("rt-ver"); if(seen&&seen!==APP_VERSION) toast(`Updated to v${APP_VERSION}`,3500); localStorage.setItem("rt-ver",APP_VERSION); }catch(e){} },1200);
 const CHEV=`<svg class="chev" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CAT_EMO={food:"🍜",transport:"🚆",shop:"🛍️",subs:"🔁",phone:"📱",ent:"🎬",care:"💆",clothing:"👕",travel:"✈️",gifts:"🎁",loan:"🎓",misc:"📦",savings:"🐷",salary:"💼",freelance:"🧑‍💻",invest:"📈",family:"👪",other:"✨"};
 function catIco(id){ const e=CAT_EMO[id]||(/invest/.test(id)?"📈":""); return `<span class="ico emo" style="--c:${catColor(id)}">${e||esc(catName(id).replace(/[^A-Za-z]/g,"").slice(0,2).toUpperCase())}</span>`; }
@@ -1419,6 +1437,10 @@ async function settingsSheet(){
      <div class="xs muted" style="margin-top:8px">Import screenshots, PDF statements or copied text from Activity or the + button. Everything is read on this device. Anything uncertain is flagged for you to check, and the app remembers your category choices for next time.</div><button class="btn mark block" style="margin-top:10px" data-a="import">Import now</button></section>
    <div class="xs muted" style="text-align:center">Screen ${screen.width}×${screen.height} · view ${innerWidth}×${innerHeight}${window.visualViewport?" · visible "+Math.round(visualViewport.height):""} · ${navigator.standalone?"home screen":"browser"}${document.documentElement.hasAttribute("data-tall")?" · full-height fix on":""}</div>
    <div class="field"><span>Fill the whole screen (fixes an empty strip under the tab bar)</span><div class="seg">${[["auto","Auto"],["on","On"],["off","Off"]].map(([v,l])=>`<button type="button" class="${tallPref()===v?"on":""}" data-a="fillset" data-v="${v}">${l}</button>`).join("")}</div></div>
+   <section class="card"><div class="sec-h"><h2>About</h2><span class="ver-pill">v${APP_VERSION}</span></div>
+     <div class="small">Retirement v${APP_VERSION} · updated ${APP_DATE}</div>
+     <div class="xs muted" style="margin-top:4px">What's new: ${esc(APP_NEW)}</div>
+     <button class="btn ghost block" style="margin-top:10px" data-a="chkupd" id="chkupd">Check for updates</button></section>
    <button class="btn block row" style="justify-content:space-between;background:var(--band);color:#fff" data-a="theme"><span>Appearance</span><span class="small" style="opacity:.85">Colours &amp; themes →</span></button>
   </div>`;
   openSheet("Settings", body);
@@ -1925,6 +1947,7 @@ document.addEventListener("click",e=>{
     case "alwipe": if(b.dataset.armed){ CFG.alertLog={}; saveCfg(300); closeSheet(); toast("Alert history deleted"); } else { b.dataset.armed="1"; b.textContent="Tap again to delete the history"; } break;
     case "swdel": { const t=txns().find(x=>x.id===v); if(!t) break; const keep=clone(t); delTxn(t); if($("#scrim")){ const r=b.closest(".sw"); if(r) r.remove(); } render();
       toast("Transaction deleted",5000,{label:"Undo",fn:()=>{ const m=keep._m||keep.d.slice(0,7), id=keep.id; const body=Object.assign({},keep); delete body.id; delete body._m; (MONTHS[m]=MONTHS[m]||{})[id]=body; writeMonth(m); C={}; render(); toast("Restored"); }}); break; }
+    case "chkupd": checkUpdate(); break;
     case "fillset": try{ localStorage.setItem("rt-fill",v); }catch(e){} applyTall(); closeSheet(); setTimeout(settingsSheet,50); break;
     case "syncnow": RTStore.syncNow(); break;
     case "syncoff": if(b.dataset.armed){ RTStore.disconnect(); closeSheet(); toast("Sync is off on this device. Your data stays here."); } else { b.dataset.armed="1"; b.textContent="Tap again to stop syncing"; } break;

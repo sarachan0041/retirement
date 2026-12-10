@@ -823,7 +823,7 @@ function budgetCard(c){
     <div class="xs muted b-fore"></div>
     <div class="bctl">
       <div class="stepper"><button data-a="bstep" data-v="-50" data-c="${esc(c.id)}" aria-label="Lower by 50">−50</button><input type="range" id="br-${esc(c.id)}" min="0" max="${max}" step="10" value="${+c.budget||0}" data-bud="${esc(c.id)}" aria-label="${esc(c.name)} ${save?"target":"budget"}"><button data-a="bstep" data-v="50" data-c="${esc(c.id)}" aria-label="Raise by 50">+50</button>
-      <label class="money-in"><span>RM</span><input id="bn-${esc(c.id)}" inputmode="decimal" value="${+c.budget||0}" data-budn="${esc(c.id)}" aria-label="${esc(c.name)} amount"></label></div>
+      <label class="money-in"><span>RM</span><input id="bn-${esc(c.id)}" inputmode="numeric" pattern="[0-9]*" data-money value="${(+c.budget||0).toFixed(2)}" data-budn="${esc(c.id)}" aria-label="${esc(c.name)} amount"></label></div>
       ${save?`<div class="xs muted">Monthly savings target. Log money you set aside as a transfer marked “Savings”, or as an expense in this category if it leaves your tracked accounts.</div>`:
       `<label class="row small"><span class="muted grow">Leftover at cycle end</span><select class="inp" style="width:auto" id="bro-${esc(c.id)}" data-roll="${esc(c.id)}">${[["reset","Resets"],["carry","Carries over (+/−)"],["sweep","Goes to savings"]].map(o=>`<option value="${o[0]}" ${(c.roll||"reset")===o[0]?"selected":""}>${o[1]}</option>`).join("")}</select></label>
       <label class="check small"><input type="checkbox" id="bfx-${esc(c.id)}" data-fixed="${esc(c.id)}" ${c.fixed?"checked":""}> Fixed bills (forecast from bills, not daily pace)</label>`}
@@ -1080,7 +1080,7 @@ function txSheet(t, preset){
   const body=`<form id="txf" class="stack" style="gap:14px" novalidate>
    ${isNew?`<button type="button" class="btn ghost block row" style="justify-content:center;gap:8px" data-a="import"><span style="color:var(--mark-ink);display:inline-flex">${CLIP.replace(/26/g,"18")}</span>Import from screenshots or statements</button>`:""}
    <div class="seg" id="tt">${Object.keys(TYPES).map(x=>`<button type="button" data-a="ttype" data-v="${x}" class="${E.type===x?"on":""}">${TYPES[x]}</button>`).join("")}</div>
-   <label class="amt-in"><span>RM</span><input id="f-amt" inputmode="decimal" value="${E.amt!==""?esc(E.amt):""}" placeholder="0.00" autocomplete="off" aria-label="Amount in ringgit"></label>
+   <label class="amt-in"><span>RM</span><input id="f-amt" inputmode="numeric" pattern="[0-9]*" data-money value="${E.amt!==""?esc(E.amt):""}" placeholder="0.00" autocomplete="off" aria-label="Amount in ringgit"></label>
    <div data-show="expense refund" class="field"><span>Category</span><div class="chips" id="cchips">${catList().map(c=>`<button type="button" class="chip ${E.cat===c.id?"on":""}" data-a="tcat" data-v="${esc(c.id)}"><span class="dot" style="--c:${catColor(c.id)}"></span>${esc(c.name)}</button>`).join("")}</div></div>
    <div data-show="income" class="field"><span>Income type</span><div class="chips" id="ichips">${Object.entries(CFG.incomeCats).map(([id,c])=>`<button type="button" class="chip ${E.icat===id?"on":""}" data-a="icat" data-v="${esc(id)}">${esc(c.name)}</button>`).join("")}</div></div>
    <div class="grid2">
@@ -1166,9 +1166,9 @@ function acctSheet(id){
    <label class="field"><span>Name</span><input class="inp" id="a-name" value="${esc(a.name)}" placeholder="e.g. Maybank Savings" autocomplete="off"></label>
    <label class="field"><span>Type</span><select class="inp" id="a-type">${opt(Object.entries(ATYPES),a.type)}</select></label>
    ${id?`<div class="small muted">Current balance: <b>${LIAB[a.type]?(bal<0?RM(-bal)+" owed":RM(bal)):RM(bal)}</b>${anchored(id)?` (set ${RM(LIAB[a.type]?-an.amt:an.amt)} on ${fdy(an.date)})`:" (not set yet)"}</div>`:""}
-   <div class="grid2"><label class="field"><span id="a-bl">${LIAB[a.type]?"Amount owed":"Balance"}</span><input class="inp" id="a-bal" inputmode="decimal" placeholder="${id?"Leave blank to keep":"0.00"}" autocomplete="off"></label>
+   <div class="grid2"><label class="field"><span id="a-bl">${LIAB[a.type]?"Amount owed":"Balance"}</span><input class="inp" id="a-bal" inputmode="numeric" pattern="[0-9]*" data-money placeholder="${id?"Leave blank to keep":"0.00"}" autocomplete="off"></label>
    <label class="field"><span>As at end of</span><input class="inp" type="date" id="a-date" value="${esc(an.date||today())}"></label></div>
-   <div class="grid2" id="a-debt"><label class="field"><span>Interest % p.a.</span><input class="inp" id="a-apr" inputmode="decimal" value="${esc(a.apr||"")}" placeholder="e.g. 15" autocomplete="off"></label><label class="field"><span>Monthly payment</span><input class="inp" id="a-pmt" inputmode="decimal" value="${esc(a.pmt||"")}" placeholder="RM" autocomplete="off"></label></div>
+   <div class="grid2" id="a-debt"><label class="field"><span>Interest % p.a.</span><input class="inp" id="a-apr" inputmode="decimal" value="${esc(a.apr||"")}" placeholder="e.g. 15" autocomplete="off"></label><label class="field"><span>Monthly payment</span><input class="inp" id="a-pmt" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(a.pmt||"")}" placeholder="RM" autocomplete="off"></label></div>
    <div class="xs muted">The balance is your anchor. Transactions before and after that date are added or taken off automatically, so the balance stays right as you log things.</div>
    <button class="btn block" type="submit">${id?"Save account":"Add account"}</button>
    ${id?`<button class="btn danger block" type="button" data-a="adel" data-v="${esc(id)}">${used?(a.archived?"Restore account":"Archive account"):"Delete account"}</button>`:""}
@@ -1194,11 +1194,11 @@ function goalSheet(id){
    <label class="field"><span>Goal name</span><input class="inp" id="g-name" value="${esc(g.name)}" placeholder="e.g. Japan trip, Laptop, Clear UOB card" autocomplete="off"></label>
    <div class="seg"><button type="button" data-a="gkind" data-v="target" class="${g.kind!=="emergency"?"on":""}">Fixed amount</button><button type="button" data-a="gkind" data-v="emergency" class="${g.kind==="emergency"?"on":""}">Emergency fund</button></div>
    <input type="hidden" id="g-kind" value="${esc(g.kind||"target")}">
-   <div class="grid2"><label class="field" data-gk="target"><span>Target (RM)</span><input class="inp" id="g-target" inputmode="decimal" value="${esc(g.target||"")}" autocomplete="off"></label>
+   <div class="grid2"><label class="field" data-gk="target"><span>Target (RM)</span><input class="inp" id="g-target" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(g.target||"")}" autocomplete="off"></label>
    <label class="field" data-gk="emergency"><span>Months of spending</span><input class="inp" id="g-months" inputmode="numeric" value="${esc(g.months||6)}" autocomplete="off"></label>
    <label class="field"><span>Deadline (optional)</span><input class="inp" type="date" id="g-dl" value="${esc(g.deadline||"")}"></label></div>
-   <div class="grid2"><label class="field"><span>Already saved (RM)</span><input class="inp" id="g-saved" inputmode="decimal" value="${esc(g.saved||0)}" autocomplete="off"></label>
-   <label class="field"><span>Planned per month (RM)</span><input class="inp" id="g-mon" inputmode="decimal" value="${esc(g.monthly||0)}" autocomplete="off"></label></div>
+   <div class="grid2"><label class="field"><span>Already saved (RM)</span><input class="inp" id="g-saved" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(g.saved||0)}" autocomplete="off"></label>
+   <label class="field"><span>Planned per month (RM)</span><input class="inp" id="g-mon" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(g.monthly||0)}" autocomplete="off"></label></div>
    <div class="xs muted">Transactions you tag with this goal are added on top of “Already saved”. The emergency fund target follows your average monthly spending.</div>
    <button class="btn block" type="submit">${id?"Save goal":"Add goal"}</button>
    ${id?`<button class="btn danger block" type="button" data-a="gdel" data-v="${esc(id)}">Delete goal</button>`:""}
@@ -1219,7 +1219,7 @@ function billSheet(id){
   const b=id?clone(CFG.bills[id]):{name:"",amt:"",day:1,cat:"phone",acct:"maybank"};
   const body=`<form id="bf" class="stack" style="gap:12px" novalidate>
    <label class="field"><span>Bill name</span><input class="inp" id="b-name" value="${esc(b.name)}" placeholder="e.g. Phone plan, PTPTN, Spotify" autocomplete="off"></label>
-   <div class="grid2"><label class="field"><span>Amount (RM)</span><input class="inp" id="b-amt" inputmode="decimal" value="${esc(b.amt)}" autocomplete="off"></label>
+   <div class="grid2"><label class="field"><span>Amount (RM)</span><input class="inp" id="b-amt" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(b.amt)}" autocomplete="off"></label>
    <label class="field"><span>Due day of month</span><input class="inp" id="b-day" inputmode="numeric" value="${esc(b.day)}" autocomplete="off"></label>
    <label class="field"><span>Category</span><select class="inp" id="b-cat">${opt(spendCats().map(c=>[c.id,c.name]),b.cat)}</select></label>
    <label class="field"><span>Paid from</span><select class="inp" id="b-acct">${opt(acctList().map(a=>[a.id,a.name]),b.acct)}</select></label></div>
@@ -1264,7 +1264,7 @@ async function settingsSheet(){
      <div class="grid2" style="margin-top:10px"><label class="field"><span>Payday (day of month)</span><input class="inp" id="s-day" inputmode="numeric" value="${esc(CFG.cycle.day||25)}" autocomplete="off"></label>
      <label class="field"><span>Tracking since</span><input class="inp" type="date" id="s-start" value="${esc(CFG.startDate)}"></label></div></section>
    <section class="card"><div class="eyebrow" style="margin-bottom:10px">Income & savings</div>
-     <div class="grid2"><label class="field"><span>Monthly income (RM)</span><input class="inp" id="s-inc" inputmode="decimal" value="${esc(CFG.expectedIncome||0)}" autocomplete="off"></label>
+     <div class="grid2"><label class="field"><span>Monthly income (RM)</span><input class="inp" id="s-inc" inputmode="numeric" pattern="[0-9]*" data-money value="${esc(CFG.expectedIncome||0)}" autocomplete="off"></label>
      <label class="field"><span>Savings target (%)</span><input class="inp" id="s-rate" inputmode="numeric" value="${esc(CFG.savingsRateTarget||0)}" autocomplete="off"></label></div>
      <div class="xs muted" style="margin-top:6px">Leave income at 0 while between jobs. Runway and projections then use your cash and spending only.</div></section>
    <button class="btn block" data-a="ssave">Save settings</button>
@@ -1819,10 +1819,33 @@ document.addEventListener("click",e=>{
     case "sweep": { const s=sweepable(); const gid=$("#sweep-goal").value; if(s.amt>0&&CFG.goals[gid]){ CFG.goals[gid].saved=r2((+CFG.goals[gid].saved||0)+s.amt); CFG.sweeps[s.key]=r2(s.amt); saveCfg(0); render(); toast("Moved "+RM(s.amt)+" to "+CFG.goals[gid].name); } break; }
   }
 });
+/* Money boxes work like a cash register: you only type digits and the last two are always the sen.
+   1 → 0.01, 2 → 0.12, 5 → 1.25, 0 → 12.50. Delete drops the last digit. When a box opens with an amount
+   already in it, the first digit you type starts a new amount instead of adding to the old one. */
+const MONEY_MAX=99999999999; // RM 999,999,999.99
+function moneyCents(v){ const n=Math.round(Math.abs(num(v))*100); return isFinite(n)?n:0; }
+function moneyShow(i,c){ i.value=c?(c/100).toFixed(2):""; const L=i.value.length; try{ i.setSelectionRange(L,L); }catch(_){} i.dispatchEvent(new Event("input",{bubbles:true})); }
+function moneyTidy(root){ (root||document).querySelectorAll("input[data-money]").forEach(i=>{ if(i.value!==""&&document.activeElement!==i){ const c=moneyCents(i.value); i.value=(c/100).toFixed(2); } }); }
+document.addEventListener("focusin",e=>{ const i=e.target; if(!(i.matches&&i.matches("input[data-money]"))) return; i.dataset.fresh=i.value?"1":""; setTimeout(()=>{ const L=i.value.length; try{ i.setSelectionRange(L,L); }catch(_){} },0); });
+document.addEventListener("beforeinput",e=>{
+  const i=e.target; if(!(i.matches&&i.matches("input[data-money]"))) return;
+  const t=e.inputType||""; let c=moneyCents(i.value);
+  if(t==="insertText"||t==="insertReplacementText"||t==="insertCompositionText"){
+    e.preventDefault(); const d=String(e.data||"").replace(/\D/g,""); if(!d) return;
+    if(i.dataset.fresh) c=0;
+    for(const ch of d){ const nc=c*10+(+ch); if(nc>MONEY_MAX) break; c=nc; }
+  } else if(t==="insertFromPaste"||t==="insertFromDrop"){
+    e.preventDefault(); const raw=e.data||(e.dataTransfer&&e.dataTransfer.getData("text"))||""; c=Math.min(MONEY_MAX,moneyCents(raw));
+  } else if(t.startsWith("delete")){
+    e.preventDefault(); c=(i.dataset.fresh&&t!=="deleteContentBackward")?0:Math.floor(c/10);
+  } else return;
+  i.dataset.fresh=""; moneyShow(i,c);
+});
+new MutationObserver(ms=>{ for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1&&(n.matches("input[data-money]")||n.querySelector("input[data-money]"))){ moneyTidy(n.parentNode||n); return; } }).observe(document.documentElement,{childList:true,subtree:true});
 function syncBudgetInputs(id){
   const c=CFG.cats[id]; const r=$("#br-"+id), n=$("#bn-"+id);
   if(r){ if(+r.max<c.budget) r.max=Math.ceil(c.budget*1.5/100)*100; r.value=c.budget; }
-  if(n&&document.activeElement!==n) n.value=c.budget;
+  if(n&&document.activeElement!==n) n.value=(+c.budget||0).toFixed(2);
   C={}; const el=document.querySelector(`.bcard[data-cat="${CSS.escape(id)}"]`); if(el) fillBudget(el);
 }
 document.addEventListener("input",e=>{
@@ -1842,7 +1865,7 @@ document.addEventListener("change",e=>{
   else if(t.id==="fc"){ V.fc=t.value; render(); }
   else if(t.dataset.roll){ CFG.cats[t.dataset.roll].roll=t.value; saveCfg(0); syncBudgetInputs(t.dataset.roll); }
   else if(t.dataset.fixed){ CFG.cats[t.dataset.fixed].fixed=t.checked||undefined; if(!t.checked) delete CFG.cats[t.dataset.fixed].fixed; saveCfg(0); syncBudgetInputs(t.dataset.fixed); }
-  else if(t.dataset.budn){ t.value=CFG.cats[t.dataset.budn].budget; }
+  else if(t.dataset.budn){ t.value=(+CFG.cats[t.dataset.budn].budget||0).toFixed(2); }
 });
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("#scrim")) closeSheet(); });
 $("#scroller").addEventListener("scroll",e=>{ $("#hdr").classList.toggle("scrolled",e.target.scrollTop>4); },{passive:true});

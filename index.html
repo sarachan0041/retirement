@@ -249,10 +249,10 @@ nav.tabs a.on::before{content:"";position:absolute;top:5px;right:calc(50% - 17px
 .hbar .track{grid-column:1/-1;height:6px;border-radius:9px;background:var(--surface-2);overflow:hidden}
 .hbar .track i{display:block;height:100%;border-radius:9px;background:var(--c)}
 .heat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.heat div{aspect-ratio:1;border-radius:7px;background:var(--surface-2);font-size:10.5px;display:grid;place-items:center;color:var(--muted);max-width:100%}
-.heat div.h{background:color-mix(in srgb,var(--accent) var(--p),var(--surface-2));color:var(--fg)}
-.heat div.z{outline:1.5px solid var(--good);outline-offset:-1.5px}
-.heat div.f{opacity:.35}
+.heat>div,.heat>button{aspect-ratio:1;border-radius:7px;background:var(--surface-2);font-size:10.5px;display:grid;place-items:center;color:var(--muted);max-width:100%}
+.heat>.h{background:color-mix(in srgb,var(--accent) var(--p),var(--surface-2));color:var(--fg)}
+.heat>.z{outline:1.5px solid var(--good);outline-offset:-1.5px}
+.heat>.f{opacity:.35}
 .heat .wd{background:none;aspect-ratio:auto;font-weight:600;color:var(--faint)}
 .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .kv>div{background:var(--surface-2);border-radius:12px;padding:10px 12px;min-width:0}
@@ -324,6 +324,25 @@ html[data-tall] .scrim{inset:auto 0 0 0;height:var(--app-h)}
 .alert.tap{cursor:pointer}
 .list>.sw:first-child>.li{border-top:0}
 .toast button{margin-left:12px;background:none;border:0;color:var(--mark);font:inherit;font-weight:700;cursor:pointer;padding:0}
+/* insights */
+.insbtn{background:none;border:0;font:inherit;color:inherit;text-align:left;width:100%;cursor:pointer;padding:0}
+button.li.insbtn{padding:11px 0;border-top:1px solid var(--line)} .list>button.li.insbtn:first-child{border-top:0}
+.insbtn:active{opacity:.65}
+.chev{flex:none;color:var(--muted);opacity:.6;margin-left:2px}
+.hbar.insbtn{grid-template-columns:minmax(0,1fr) auto}
+.hbar.insbtn .chev{display:none}
+.rcol{display:flex;flex-direction:column;align-items:flex-end;flex:none;gap:1px}
+.rank{width:22px;flex:none;text-align:center;font-family:var(--f-display);font-weight:700;color:var(--muted)}
+.ico.emo{font-size:18px;border-radius:50%}
+.kv{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line)} .list>.kv:first-child{border-top:0}
+.kv>span{flex:1;min-width:0;font-size:14px} .kv>b{font-weight:600;text-align:right;font-size:14px}
+.donut{width:100%;max-width:400px;display:block;margin:0 auto 6px;overflow:visible}
+.donut path,.donut circle{transition:opacity .15s} .donut path:hover{opacity:.85}
+.donut .dl{font:600 11.5px var(--f-body,inherit);fill:var(--fg)} .donut .dp{font:500 10.5px var(--f-body,inherit);fill:var(--muted)}
+.donut .dc1{font:500 11px var(--f-body,inherit);fill:var(--muted)} .donut .dc2{font:700 17px var(--f-display,inherit);fill:var(--fg)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--surface-2);border-radius:12px;padding:10px 11px;min-width:0} .tile b{display:block;font-size:15px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.heat button{border:0;font:inherit;color:inherit;cursor:pointer;padding:0}
 .iconbtn[data-sync]{position:relative}
 .iconbtn[data-sync="off"]::after,.iconbtn[data-sync="error"]::after,.iconbtn[data-sync="offline"]::after{content:"";position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:var(--mark);box-shadow:0 0 0 2px var(--band-top)}
 </style>
@@ -981,41 +1000,125 @@ function lineChart(hist,proj){
 
 /* ---------- INSIGHTS ---------- */
 function viewInsights(){
-  const st=stats(V.off), tm=timing(V.off), L=limits(V.off);
+  const st=stats(V.off), tm=timing(V.off), L=limits(V.off), c=st.c;
   let h="";
-  // categories
-  const rows=spendCats(true).map(c=>({c,v:st.spent[c.id]||0})).filter(r=>r.v>0.004).sort((a,b)=>b.v-a.v);
-  const tot=rows.reduce((s,r)=>s+r.v,0);
-  h+=`<section class="card"><div class="sec-h"><h2>Where it went</h2><span class="muted small">${RM(tot)}</span></div>`;
-  h+= rows.length? `<div class="stack" style="gap:12px">${rows.map(r=>`<div class="hbar" style="--c:${catColor(r.c.id)}"><span class="row small" style="gap:7px;min-width:0"><span class="dot"></span><span class="ell">${esc(r.c.name)}</span></span><span class="small"><b class="amt">${RM(r.v)}</b> <span class="muted">${Math.round(r.v/tot*100)}%</span></span><div class="track"><i style="width:${r.v/rows[0].v*100}%"></i></div></div>`).join("")}</div>` : `<div class="empty"><b>No spending in this cycle</b>Categories appear here once transactions are logged.</div>`;
+  // ---- 1. spending by category (donut or bars) ----
+  const rows=spendCats(true).map(k=>({c:k,v:st.spent[k.id]||0})).filter(r=>r.v>0.004).sort((a,b)=>b.v-a.v);
+  const tot=rows.reduce((s,r)=>s+r.v,0), view=insPref("cv","donut");
+  h+=`<section class="card"><div class="sec-h"><h2>Spending by category</h2><span class="muted small">${RM(tot)}</span></div>`;
+  if(rows.length){
+    h+=`<div class="seg" style="max-width:240px;margin:0 auto 12px">${[["donut","Donut"],["bars","Bars"]].map(([v,l])=>`<button type="button" class="${view===v?"on":""}" data-a="insv" data-k="cv" data-v="${v}">${l}</button>`).join("")}</div>`;
+    h+= view==="donut"?donut(rows,tot):`<div class="stack" style="gap:12px;margin-bottom:6px">${rows.map(r=>`<button class="hbar insbtn" style="--c:${catColor(r.c.id)}" data-a="ins" data-k="cat" data-v="${esc(r.c.id)}"><span class="row small" style="gap:7px;min-width:0"><span class="dot"></span><span class="ell">${esc(r.c.name)}</span></span><span class="small"><b class="amt">${RM(r.v)}</b> <span class="muted">${Math.round(r.v/tot*100)}%</span></span><span class="track"><i style="width:${Math.max(2,r.v/rows[0].v*100)}%"></i></span></button>`).join("")}</div>`;
+    h+=`<div class="list">${rows.map(r=>{ const lim=(L[r.c.id]||{}).limit||0; return `<button class="li insbtn" data-a="ins" data-k="cat" data-v="${esc(r.c.id)}">${catIco(r.c.id)}<span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(r.c.name)}</span><span class="xs ${lim&&r.v>lim?"neg":"muted"} ell" style="display:block">${lim?`${Math.round(r.v/lim*100)}% of ${RM(lim,{dp:0})} budget`:"No budget set"}</span></span><span class="rcol"><span class="amt">${RM(r.v)}</span><span class="xs muted">${Math.round(r.v/tot*100)}%</span></span>${CHEV}</button>`; }).join("")}</div>`;
+  } else h+=`<div class="empty small">No spending in this cycle yet.</div>`;
   h+=`</section>`;
-  // income sources
-  const inc=Object.entries(st.inc).sort((a,b)=>b[1]-a[1]);
-  if(inc.length) h+=`<section class="card"><div class="sec-h"><h2>Income sources</h2><span class="muted small">${RM(st.income)}</span></div><div class="list">${inc.map(([k,v])=>`<div class="li"><span class="grow">${esc(catName(k))}</span><span class="amt pos">${RM(v)}</span></div>`).join("")}</div></section>`;
-  // trend
-  h+=`<section class="card"><div class="sec-h"><h2>Spending by cycle</h2><span class="muted xs">bars: spent · line: budget</span></div>${trendChart()}</section>`;
-  // heatmap
+  // ---- 2. top 5 biggest expenses ----
+  const big=st.list.filter(t=>t.type==="expense"&&!isSave(t.cat)).sort((a,b)=>(+b.amt||0)-(+a.amt||0)).slice(0,5);
+  if(big.length){ const s5=big.reduce((s,t)=>s+(+t.amt||0),0);
+    h+=`<section class="card"><div class="sec-h"><h2>Top 5 biggest expenses</h2></div><div class="list">${big.map((t,i)=>`<button class="li insbtn" data-a="edit" data-v="${esc(t.id)}"><span class="rank">${i+1}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(t.m||catName(t.cat))}</span><span class="xs muted ell" style="display:block">${fd(t.d)} · ${esc(catName(t.cat))}</span></span><span class="amt neg">${RM(+t.amt||0)}</span>${CHEV}</button>`).join("")}</div>
+    <div class="xs muted" style="margin-top:8px">Together ${RM(s5)}, ${tot>0?Math.round(s5/tot*100):0}% of this cycle's spending. Tap one to open it.</div></section>`; }
+  // ---- 3. spending by account ----
+  const byA={}; for(const t of st.list){ if(t.type==="expense"&&!isSave(t.cat)) byA[t.acct||"?"]=(byA[t.acct||"?"]||0)+(+t.amt||0); else if(t.type==="refund") byA[t.acct||"?"]=(byA[t.acct||"?"]||0)-(+t.amt||0); }
+  const ar=Object.entries(byA).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]);
+  if(ar.length) h+=`<section class="card"><div class="sec-h"><h2>Spending by account</h2></div><div class="stack" style="gap:12px">${ar.map(([id,v])=>`<button class="hbar insbtn" style="--c:var(--accent)" data-a="ins" data-k="acct" data-v="${esc(id)}"><span class="small ell" style="font-weight:500">${esc(acctName(id))}</span><span class="small"><b class="amt">${RM(v)}</b> <span class="muted">${Math.round(v/tot*100)}%</span></span><span class="track"><i style="width:${Math.max(2,v/ar[0][1]*100)}%"></i></span></button>`).join("")}</div></section>`;
+  // ---- 4. at a glance ----
+  const days=Math.max(1,dBetween(maxS(c.start,CFG.startDate),minS(c.end,today()))+1);
+  const nExp=st.list.filter(t=>t.type==="expense"&&!isSave(t.cat)).length, nTr=st.list.filter(t=>t.type==="transfer"), trSum=nTr.reduce((s,t)=>s+(+t.amt||0),0);
+  const nRev=txns().filter(t=>t.rev).length;
+  let zero=0; for(let d=maxS(c.start,CFG.startDate); d<=minS(c.end,today()); d=addDays(d,1)) if(!(st.byDay[d]>0)) zero++;
+  let prev=null; if(V.off>startOff()){ const pc=cycleAt(V.off-1), cut=addDays(pc.start,dBetween(c.start,minS(c.end,today()))); prev=0; for(const t of stats(V.off-1).list){ if(t.d>cut||isSave(t.cat)) continue; if(t.type==="expense") prev+=+t.amt||0; else if(t.type==="refund") prev-=+t.amt||0; } }
+  const kv=(k,v,a,extra)=>`<button class="kv insbtn" ${a}><span>${k}${extra?`<span class="xs muted" style="display:block">${extra}</span>`:""}</span><b>${v}</b>${CHEV}</button>`;
+  h+=`<section class="card"><div class="sec-h"><h2>At a glance</h2></div><div class="list">
+    ${kv("Average spent per day",RM(tot/days),'data-a="ins" data-k="days"',`over ${days} day${days>1?"s":""}`)}
+    ${rows.length?kv("Biggest category",`${esc(rows[0].c.name)} (${RM(rows[0].v,{dp:0})})`,`data-a="ins" data-k="cat" data-v="${esc(rows[0].c.id)}"`):""}
+    ${kv("Number of expenses",nExp,'data-a="ins" data-k="exp"',nExp?`avg ${RM(tot/Math.max(1,nExp))} each`:"")}
+    ${kv("Income",RM(st.income),'data-a="ins" data-k="inc"',st.income>0?`you kept ${Math.round((st.income-tot)/st.income*100)}%`:"")}
+    ${kv("No-spend days",zero,'data-a="ins" data-k="days"')}
+    ${prev!=null?kv("Vs last cycle, same point",`<span class="${tot>prev?"neg":"pos"}">${tot>=prev?"+":"−"}${RM(Math.abs(tot-prev))}</span>`,'data-a="cycgo" data-v="-1"',`last cycle had spent ${RM(prev)} by now`):""}
+    ${kv("Own-account transfers",RM(trSum),'data-a="ins" data-k="xfer"',`${nTr.length} transfer${nTr.length===1?"":"s"} · not counted as spending`)}
+    ${kv("Marked for review",nRev,nRev?'data-a="review"':'data-a="ins" data-k="rev"')}
+  </div></section>`;
+  // ---- 5. trend ----
+  h+=`<section class="card"><div class="sec-h"><h2>Spending by cycle</h2><span class="muted xs">tap a bar to open that cycle</span></div>${trendChart()}</section>`;
+  // ---- 6. calendar ----
   h+=`<section class="card"><div class="sec-h"><h2>Spending calendar</h2>${heatMeta(st,tm)}</div>${heatmap(st,tm)}</section>`;
-  // merchants
+  // ---- 7. merchants ----
   const ms=merchants();
   h+=`<section class="card"><div class="sec-h"><h2>Top merchants</h2><div class="seg" style="width:auto">${[["cycle","Cycle"],["3","3 cycles"],["all","All"]].map(o=>`<button class="${V.mrange===o[0]?"on":""}" data-a="mrange" data-v="${o[0]}">${o[1]}</button>`).join("")}</div></div>`;
-  h+= ms.length? `<div class="list">${ms.slice(0,10).map((m,i)=>`<div class="li"><span class="ico" style="--c:${catColor(m.cat)}">${i+1}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(m.name)}</span><span class="xs muted">${m.n} visit${m.n>1?"s":""} · avg ${RM(m.v/m.n)} · ${m.accts.size} account${m.accts.size>1?"s":""}</span></span><span class="amt">${RM(m.v)}</span></div>`).join("")}</div>` : `<div class="empty"><b>No merchants yet</b>Merchants are grouped across Maybank, CIMB, TnG and UOB once you have transactions.</div>`;
+  h+= ms.length? `<div class="list">${ms.slice(0,10).map((m,i)=>`<button class="li insbtn" data-a="ins" data-k="merch" data-v="${esc(mkey(m.name))}"><span class="rank">${i+1}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(m.name)}</span><span class="xs muted">${m.n} visit${m.n>1?"s":""} · avg ${RM(m.v/m.n)}</span></span><span class="amt">${RM(m.v)}</span>${CHEV}</button>`).join("")}</div>`:`<div class="empty small">No merchants yet.</div>`;
   h+=`</section>`;
-  // subscriptions
-  const subs=findSubs();
-  const subTot=subs.reduce((s,x)=>s+x.amt,0);
+  // ---- 8. income sources ----
+  const inc=Object.entries(st.inc).sort((a,b)=>b[1]-a[1]);
+  if(inc.length) h+=`<section class="card"><div class="sec-h"><h2>Income sources</h2><span class="muted small">${RM(st.income)}</span></div><div class="list">${inc.map(([k,v])=>`<button class="li insbtn" data-a="ins" data-k="inc" data-v="${esc(k)}"><span class="grow">${esc(catName(k))}</span><span class="amt pos">${RM(v)}</span>${CHEV}</button>`).join("")}</div></section>`;
+  // ---- 9. subscriptions ----
+  const subs=findSubs(), subTot=subs.reduce((s,x)=>s+x.amt,0);
   h+=`<section class="card"><div class="sec-h"><h2>Subscriptions & repeats</h2><span class="muted small">${subs.length?RM(subTot,{dp:0})+"/mo · "+RM(subTot*12,{dp:0})+"/yr":""}</span></div>`;
-  h+= subs.length? `<div class="list">${subs.map(s=>`<div class="li"><span class="ico" style="--c:${catColor(s.cat)}">${esc(s.name.slice(0,2).toUpperCase())}</span><span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(s.name)}</span><span class="xs muted">${esc(s.why)} · last ${fd(s.last)}</span></span><span style="text-align:right"><span class="amt" style="display:block">${RM(s.amt)}</span><span class="xs muted">${RM(s.amt*12,{dp:0})}/yr</span></span></div>`).join("")}</div>` : `<div class="empty"><b>No repeats found yet</b>Charges in Subscriptions, and merchants that bill a similar amount in 2+ months, show up here.</div>`;
+  h+= subs.length? `<div class="list">${subs.map(s=>`<button class="li insbtn" data-a="ins" data-k="merch" data-v="${esc(mkey(s.name))}" data-all="1">${catIco(s.cat)}<span class="grow"><span class="ell" style="display:block;font-weight:500">${esc(s.name)}</span><span class="xs muted">${esc(s.why)} · last ${fd(s.last)}</span></span><span class="amt">${RM(s.amt)}</span>${CHEV}</button>`).join("")}</div>`:`<div class="empty small">Nothing repeating yet.</div>`;
   h+=`</section>`;
   return h;
 }
+const CHEV=`<svg class="chev" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CAT_EMO={food:"🍜",transport:"🚆",shop:"🛍️",subs:"🔁",phone:"📱",ent:"🎬",care:"💆",clothing:"👕",travel:"✈️",gifts:"🎁",loan:"🎓",misc:"📦",savings:"🐷",salary:"💼",freelance:"🧑‍💻",invest:"📈",family:"👪",other:"✨"};
+function catIco(id){ const e=CAT_EMO[id]||(/invest/.test(id)?"📈":""); return `<span class="ico emo" style="--c:${catColor(id)}">${e||esc(catName(id).replace(/[^A-Za-z]/g,"").slice(0,2).toUpperCase())}</span>`; }
+function insPref(k,d){ try{ return localStorage.getItem("rt-ins-"+k)||d; }catch(e){ return d; } }
+/* donut: one ring segment per category, centre total, labels with leader lines for the bigger slices */
+function donut(rows,tot){
+  const W=390,H=230,cx=195,cy=115,R=68,SW=30; let a0=-Math.PI/2, segs="", labs="";
+  const pol=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+  rows.forEach(r=>{ const frac=r.v/tot, a1=a0+frac*Math.PI*2, gap=rows.length>1?0.012:0;
+    const [x0,y0]=pol(R,a0+gap),[x1,y1]=pol(R,a1-gap), big=(a1-a0)>Math.PI?1:0;
+    segs+= rows.length===1?`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${catColor(r.c.id)}" stroke-width="${SW}" data-a="ins" data-k="cat" data-v="${esc(r.c.id)}" style="cursor:pointer"/>`
+      :`<path d="M${x0} ${y0}A${R} ${R} 0 ${big} 1 ${x1} ${y1}" fill="none" stroke="${catColor(r.c.id)}" stroke-width="${SW}" data-a="ins" data-k="cat" data-v="${esc(r.c.id)}" style="cursor:pointer"/>`;
+    if(frac>=0.06){ const am=(a0+a1)/2, [lx,ly]=pol(R+SW/2+4,am), [ex,ey]=pol(R+SW/2+18,am), right=Math.cos(am)>=0, tx=ex+(right?14:-14), anc=right?"start":"end";
+      labs+=`<path d="M${lx} ${ly}L${ex} ${ey}L${tx} ${ey}" fill="none" stroke="${catColor(r.c.id)}" stroke-width="1.2"/><text x="${tx+(right?3:-3)}" y="${ey-2}" text-anchor="${anc}" class="dl">${esc(r.c.name.length>13?r.c.name.slice(0,12).trim()+"…":r.c.name)}</text><text x="${tx+(right?3:-3)}" y="${ey+11}" text-anchor="${anc}" class="dp">${Math.round(frac*100)}%</text>`; }
+    a0=a1; });
+  return `<svg class="donut" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending by category">${segs}${labs}<text x="${cx}" y="${cy-6}" text-anchor="middle" class="dc1">Spent</text><text x="${cx}" y="${cy+14}" text-anchor="middle" class="dc2">${esc(RM(tot))}</text></svg>`;
+}
+function groupDays(list){ const g=[]; for(const t of list){ if(!g.length||g[g.length-1].d!==t.d) g.push({d:t.d,r:[]}); g[g.length-1].r.push(t); }
+  return g.map(x=>`<div class="xs muted" style="font-weight:600;margin:2px 4px -4px">${fdy(x.d)}</div><div class="card" style="padding:2px 14px"><div class="list">${x.r.map(txRow).join("")}</div></div>`).join(""); }
+/* details sheet for anything tapped in Insights */
+function insSheet(k,v,all){
+  const st=stats(V.off), c=st.c, inC=t=>t.d>=c.start&&t.d<=c.end, when=`${fd(c.start)} – ${fd(c.end)}`;
+  let title="", head="", list=[], note="";
+  const tile=(l,x,cls)=>`<div class="tile"><span class="xs muted">${l}</span><b class="${cls||""}">${x}</b></div>`;
+  if(k==="cat"){
+    const L=limits(V.off)[v]||{limit:0}, sp=st.spent[v]||0, prev=V.off>startOff()?(stats(V.off-1).spent[v]||0):null;
+    list=st.list.filter(t=>t.cat===v&&(t.type==="expense"||t.type==="refund")); title=catName(v);
+    const n=list.filter(t=>t.type==="expense").length;
+    head=`<div class="tiles">${tile("Spent",RM(sp))}${tile("Budget",L.limit?RM(L.limit,{dp:0}):"—")}${tile(L.limit?(sp>L.limit?"Over by":"Left"):"Share",L.limit?RM(Math.abs(L.limit-sp)):(st.spend>0?Math.round(sp/st.spend*100)+"%":"—"),L.limit&&sp>L.limit?"neg":"")}${tile("Transactions",n)}${tile("Average",RM(n?sp/n:0))}${prev!=null?tile("Last cycle",RM(prev)):""}</div>`;
+    if(L.limit) head+=`<div class="bar" style="margin:4px 0 2px"><i style="width:${Math.min(100,sp/L.limit*100)}%;--c:${sp>L.limit?"var(--bad)":catColor(v)}"></i></div>`;
+    note=`<button class="btn ghost block" data-a="gobud">Change budgets</button>`;
+  } else if(k==="acct"){
+    list=st.list.filter(t=>(t.acct===v)&&(t.type==="expense"&&!isSave(t.cat)||t.type==="refund")); title=acctName(v);
+    const sum=list.reduce((s,t)=>s+(t.type==="refund"?-1:1)*(+t.amt||0),0), cats={}; list.forEach(t=>{ if(t.type==="expense") cats[t.cat]=(cats[t.cat]||0)+(+t.amt||0); });
+    const top=Object.entries(cats).sort((a,b)=>b[1]-a[1])[0];
+    head=`<div class="tiles">${tile("Spent from here",RM(sum))}${tile("Transactions",list.length)}${top?tile("Mostly",esc(catName(top[0]))):""}</div>`;
+  } else if(k==="exp"){ list=st.list.filter(t=>t.type==="expense"&&!isSave(t.cat)); title="Expenses"; head=`<div class="tiles">${tile("Total",RM(st.spend))}${tile("Count",list.length)}</div>`; }
+  else if(k==="inc"){ list=st.list.filter(t=>t.type==="income"&&(!v||t.cat===v)); title=v?catName(v):"Income"; head=`<div class="tiles">${tile("Received",RM(list.reduce((s,t)=>s+(+t.amt||0),0)),"pos")}${tile("Payments",list.length)}</div>`; }
+  else if(k==="xfer"){ list=st.list.filter(t=>t.type==="transfer"); title="Transfers"; head=`<div class="xs muted">Money moved between your own accounts, like TnG reloads and card repayments. It isn't spending, so it isn't counted in your budgets.</div>`; }
+  else if(k==="rev"){ list=txns().filter(t=>t.rev); title="Marked for review"; head=`<div class="xs muted">Nothing needs checking right now.</div>`; }
+  else if(k==="day"){ list=st.list.filter(t=>t.d===v); title=fdy(v); const sp=st.byDay[v]||0; head=`<div class="tiles">${tile("Spent",RM(sp))}${tile("Transactions",list.length)}</div>`; }
+  else if(k==="days"){ // spending per day this cycle
+    title="Daily spending"; const ds=[]; for(let d=maxS(c.start,CFG.startDate); d<=minS(c.end,today()); d=addDays(d,1)) ds.push(d); const mx=Math.max(1,...ds.map(d=>st.byDay[d]||0));
+    head=`<div class="stack" style="gap:8px">${ds.slice().reverse().map(d=>{ const x=st.byDay[d]||0; return `<button class="hbar insbtn" style="--c:${x>0?"var(--accent)":"var(--good)"}" data-a="ins" data-k="day" data-v="${d}"><span class="small">${WD[pd(d).getDay()]}, ${fd(d)}</span><span class="small"><b class="amt">${x>0?RM(x):"No spend"}</b></span><span class="track"><i style="width:${x>0?Math.max(2,x/mx*100):0}%"></i></span></button>`; }).join("")}</div>`;
+  } else if(k==="merch"){
+    const from=all?"0000":V.mrange==="cycle"?c.start:V.mrange==="3"?cycleAt(V.off-2).start:"0000", to=all||V.mrange==="all"?"9999":c.end;
+    list=txns().filter(t=>t.m&&mkey(t.m)===v&&t.d>=from&&t.d<=to&&(t.type==="expense"||t.type==="refund")); title=list[0]?list[0].m:"Merchant";
+    const sum=list.reduce((s,t)=>s+(t.type==="refund"?-1:1)*(+t.amt||0),0), n=list.filter(t=>t.type==="expense").length;
+    head=`<div class="tiles">${tile("Total",RM(sum))}${tile("Visits",n)}${tile("Average",RM(n?sum/n:0))}${list.length?tile("Since",fd(list[list.length-1].d)):""}</div>`;
+  }
+  list=list.slice().sort((a,b)=>b.d.localeCompare(a.d)||(b.ts||0)-(a.ts||0));
+  const sub=["cat","acct","exp","inc","xfer","day","days"].includes(k)?`<div class="xs muted" style="margin:-4px 0 2px">${k==="day"?"":when}</div>`:"";
+  const body=`<div class="stack" style="gap:12px">${sub}${head}${list.length?`${groupDays(list)}<div class="xs muted">Tap to open · swipe left to edit or delete</div>`:(k==="days"?"":`<div class="empty small">No transactions.</div>`)}${note}</div>`;
+  openSheet(title,body);
+}
 function trendChart(){
   const so=startOff(); const from=Math.max(so,-5); const data=[];
-  for(let o=from;o<=0;o++){ const c=cycleAt(o), L=limits(o); data.push({x:MON[pd(c.end).getMonth()],v:stats(o).spend,b:spendCats(true).reduce((s,k)=>s+L[k.id].limit,0),cur:o===V.off}); }
+  for(let o=from;o<=0;o++){ const c=cycleAt(o), L=limits(o); data.push({o,x:MON[pd(c.end).getMonth()],v:stats(o).spend,b:spendCats(true).reduce((s,k)=>s+L[k.id].limit,0),cur:o===V.off}); }
   const W=340,H=140,P={l:40,r:6,t:8,b:20}; const mx=Math.max(100,...data.map(d=>Math.max(d.v,d.b)))*1.1;
   const bw=(W-P.l-P.r)/Math.max(data.length,1); const Y=v=>P.t+(H-P.t-P.b)*(1-v/mx);
   let g=""; for(let i=0;i<=3;i++){const v=mx*i/3; g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${P.l-6}" y="${Y(v)+3}" text-anchor="end">${esc(RM(v,{k:1,dp:0}).replace("RM ",""))}</text>`;}
-  const bars=data.map((d,i)=>{const x=P.l+i*bw+bw*.22, w=Math.min(36,bw*.56); return `<rect x="${x}" y="${Y(Math.max(0,d.v))}" width="${w}" height="${Math.max(0,Y(0)-Y(Math.max(0,d.v)))}" rx="4" fill="var(--accent)" fill-opacity="${d.cur?1:.45}"/><text x="${x+w/2}" y="${H-5}" text-anchor="middle">${d.x}</text><line x1="${x-4}" x2="${x+w+4}" y1="${Y(d.b)}" y2="${Y(d.b)}" stroke="var(--fg)" stroke-opacity=".6" stroke-width="2"/>`}).join("");
+  const bars=data.map((d,i)=>{const x=P.l+i*bw+bw*.22, w=Math.min(36,bw*.56); return `<rect x="${x-bw*.2}" y="${P.t}" width="${bw}" height="${H-P.t}" fill="transparent" data-a="cycgo" data-v="${d.o}" style="cursor:pointer"/><rect pointer-events="none" x="${x}" y="${Y(Math.max(0,d.v))}" width="${w}" height="${Math.max(0,Y(0)-Y(Math.max(0,d.v)))}" rx="4" fill="var(--accent)" fill-opacity="${d.cur?1:.45}"/><text x="${x+w/2}" y="${H-5}" text-anchor="middle">${d.x}</text><line x1="${x-4}" x2="${x+w+4}" y1="${Y(d.b)}" y2="${Y(d.b)}" stroke="var(--fg)" stroke-opacity=".6" stroke-width="2"/>`}).join("");
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending per cycle">${g}${bars}</svg>`+(data.length<2?`<div class="xs muted" style="margin-top:6px">Tracking started ${fdy(CFG.startDate)}. Past cycles will appear here as you go.</div>`:"");
 }
 function heatMeta(st,tm){
@@ -1031,7 +1134,7 @@ function heatmap(st,tm){
   for(let d=c.start; d<=c.end; d=addDays(d,1)){
     const v=st.byDay[d]||0, fut=d>today()||d<CFG.startDate;
     const cls=fut?"f":v>0?"h":"z"; const p=v>0?Math.round(18+82*Math.sqrt(v/mx)):0;
-    h+=`<div class="${cls}" style="--p:${p}%" title="${fd(d)}: ${RM(v)}">${pd(d).getDate()}</div>`;
+    h+=fut?`<div class="${cls}" style="--p:${p}%">${pd(d).getDate()}</div>`:`<button class="${cls}" style="--p:${p}%" title="${fd(d)}: ${RM(v)}" data-a="ins" data-k="day" data-v="${d}">${pd(d).getDate()}</button>`;
   }
   h+=`</div><div class="row between xs muted" style="margin-top:8px"><span>Darker means more spent · green ring means no spending</span><span>Peak ${RM(mx>1?mx:0,{dp:0})}</span></div>`;
   return h;
@@ -1769,6 +1872,10 @@ document.addEventListener("click",e=>{
     case "threset": if(b.dataset.armed){ CFG.theme=clone(THEME_DEF); applyTheme(); saveCfg(300); render(); toast("Appearance reset"); } else { b.dataset.armed="1"; b.textContent="Tap again to reset"; } break;
     case "import": importSheet(); break;
     case "syncset": syncSheet(); break;
+    case "ins": insSheet(b.dataset.k,v,b.dataset.all); break;
+    case "insv": try{ localStorage.setItem("rt-ins-"+b.dataset.k,v); }catch(e){} render(); break;
+    case "cycgo": { const o=+v; if(b.closest(".kv")) V.off=Math.max(startOff(),V.off-1); else V.off=Math.min(0,Math.max(startOff(),o)); render(); break; }
+    case "gobud": closeSheet(); location.hash="#budgets"; break;
     case "alclr": { const r=b.closest(".sw"); if(r) dismissRow(r); break; }
     case "alopen": { const x=ALERTS[v]; if(x) alertSheet(x); break; }
     case "alhist": alertHistory(); break;
